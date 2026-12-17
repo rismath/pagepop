@@ -221,6 +221,8 @@ $('drop').ondrop=e=>{e.preventDefault();$('drop').classList.remove('over');addFi
 ﻿const stop=new Set('this that these those with into from have they their there which some more most what when where about other also many than then were been being after before through called known each because only very such help helps will must could would should does made make like forms become always often over under between during using both them while every first second again'.split(' '))
 function shuffle(a){for(let i=a.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
 function build(text){
+// Keep headings in the editable transcript, outside the question prompts.
+text=text.replace(/\r\n?/g,'\n').replace(/(^|\n[ \t]*\n)[ \t]*(?:#{1,6} +)?[A-Z][^.!?\n]{0,65}\n(?:[ \t]*\n)*(?=[A-Z][^\n]*[.!?])/g,'$1')
 let sentences=[...new Set(text.replace(/-\s*\n/g,'').replace(/\s+/g,' ').trim().split(/(?<=[.!?])\s+/))].filter(s=>s.split(' ').length>=4&&s.length<420&&!s.endsWith('?'))
 let words=s=>[...new Set((s.match(/\b[a-zA-Z]{4,}\b/g)||[]).map(w=>w.toLowerCase()).filter(w=>!stop.has(w)))]
 let pool=[...new Set(sentences.flatMap(words))]
