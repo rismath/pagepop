@@ -8,7 +8,7 @@ Use My family to create a learner nickname and grade. Select a learner, enter a 
 
 Local profiles are visible to anyone using the same browser profile and share the GitHub Pages origin. Use nicknames. Clearing site storage removes local history. The app keeps the latest 30 saved quizzes per learner, including questions, scores and source excerpts. Photos and free-text replies are excluded. Retrying a saved quiz is unsaved practice.
 
-Cloud features are configured for the live PagePop site. Open My family and choose Connect Google account. Signing in opens a separate cloud family without uploading local profiles. Cloud saving sends the family records to D1. Cloud generation sends selected excerpts to Workers AI after confirmation. Remove personal details first. Sign out after use on shared devices. The Google credential is held in memory and expires. Reloading returns to local mode. Use Delete cloud data while signed in to remove the family's stored row.
+Cloud features are configured for the live PagePop site. Open My family and choose Connect Google account. Google Auth Platform is in Testing mode. Use the registered test account during the pilot. Signing in opens a separate cloud family without uploading local profiles. Cloud saving sends the family records to D1. Cloud generation sends selected excerpts to Workers AI after confirmation. Remove personal details first. Sign out after use on shared devices. The Google credential is held in memory and expires. Reloading returns to local mode. Use Delete cloud data while signed in to remove the family's stored row.
 
 ## Configure a separate deployment
 
@@ -32,5 +32,6 @@ npx wrangler@4 deploy
 5. In index.html find the single line `const config=`. Put the deployed HTTPS workers.dev URL without a trailing slash in api and the same public Google client ID in client. Commit the updated file to main. The Worker only accepts the configured GitHub Pages origin and verifies Google ID tokens. It limits generation to six requests per minute per Google subject per Cloudflare location. This is not a global spending cap.
 6. Confirm Google sign-in under My family, cloud profile isolation, saving, deletion and AI output using non-sensitive sample text. Verify a second browser sees saved cloud results. Review personal data handling and provider terms before opening sign-in to other families.
 
-The Worker uses Meta Llama 3.1 8B Instruct FP8 Fast through Cloudflare Workers AI. Browser AI uses Qwen 2.5 through WebLLM. Standard generation uses local rules. Review generated answers against the original text.
+The Worker uses Meta Llama 3.3 70B Instruct FP8 Fast through Cloudflare Workers AI. Browser AI uses Qwen 2.5 through WebLLM. Standard generation uses local rules. Review generated answers against the original text.
+
 
