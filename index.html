@@ -96,16 +96,53 @@ function prepare(img,turn,crop,detail){
  canvas.width=1
  return out
 }
-function addFiles(files){
+$('drop').insertAdjacentHTML('beforeend','<p style="font-size:14px;margin-top:16px" id="scanMode"></p>')
+function scannerLabel(){
+ $('scanMode').textContent=token?'Cloudflare Vision · You choose before photos leave this device.':'Local scan · Sign in under My family for Cloudflare Vision.'
+}
+function photoForVision(img,turn,crop,fine){
+ const [l,t,r,b]=crop,w=img.naturalWidth,h=img.naturalHeight,W=turn%2?h:w,H=turn%2?w:h
+ const scale=Math.min(1,(fine?2200:1700)/Math.max(W*(r-l),H*(b-t)))
+ const c=document.createElement('canvas')
+ c.width=Math.max(1,Math.round(W*(r-l)*scale));c.height=Math.max(1,Math.round(H*(b-t)*scale))
+ const ctx=c.getContext('2d')
+ ctx.fillStyle='white';ctx.fillRect(0,0,c.width,c.height)
+ ctx.imageSmoothingQuality='high';ctx.translate((.5-l)*W*scale,(.5-t)*H*scale)
+ ctx.rotate(turn*Math.PI/2);ctx.scale(scale,scale);ctx.drawImage(img,-w/2,-h/2)
+ let image=c.toDataURL('image/jpeg',.88).split(',')[1]
+ if(image.length>1850000)image=c.toDataURL('image/jpeg',.68).split(',')[1]
+ c.width=1
+ if(!image||image.length>1850000)throw Error('large')
+ return image
+}
+function addFiles(list){
+ const files=Array.from(list)
+ if(!files.length)return
+ if(!token||navigator.onLine===false)return queuePages(files,null)
+ const account=token
+ const d=document.createElement('dialog')
+ d.setAttribute('aria-label','Choose a scanner')
+ d.innerHTML='<div class="row between"><h2>Scan with Cloudflare Vision?</h2><button class="link">Cancel</button></div><p style="margin:14px 0">Send '+files.length+' compressed page image'+(files.length===1?'':'s')+' to Cloudflare for text recognition? PagePop does not save the photos. Check for names, faces and private notes first.</p><small>Local scanning starts automatically if Vision is unavailable. You can edit the text before creating a quiz.</small><button class="primary wide">Scan with Cloudflare Vision</button><button class="wide">Scan on this device only</button>'
+ document.body.append(d)
+ const [cancel,yes,no]=d.querySelectorAll('button')
+ cancel.onclick=()=>d.close()
+ yes.onclick=()=>{d.close();queuePages(files,account)}
+ no.onclick=()=>{d.close();queuePages(files,null)}
+ d.onclose=()=>d.remove()
+ d.showModal()
+}
+
+
+function queuePages(files,account){
 for(const file of files){
 if(!file.type.startsWith('image/')){$('error').textContent='Choose a photo of a book page.';continue}
 const box=document.createElement('div')
 box.className='page'
-box.innerHTML='<div class="row between"><strong>Review page text</strong><button class="link">Remove</button></div><div class="row" style="flex-wrap:wrap"><canvas style="max-width:100%;width:82px;cursor:crosshair;border:1px solid #ddd" aria-label="Page preview"></canvas><button class="link">Crop</button><button class="link">Rotate 90°</button><button class="link">Detailed scan</button></div><small hidden>Drag over the text to keep, then choose Scan selection. Crop one column at a time.</small><p role="status">Waiting to scan…</p><textarea aria-label="Page text" disabled></textarea>'
+box.innerHTML='<div class="row between"><strong>Review page text</strong><button class="link">Remove</button></div><div class="row" style="flex-wrap:wrap"><canvas style="max-width:100%;width:82px;cursor:crosshair;border:1px solid #ddd" aria-label="Page preview"></canvas><button class="link">Crop</button><button class="link">Rotate 90° locally</button><button class="link">Detailed local scan</button></div><small hidden>Drag over the text to keep, then choose Scan selection locally. Crop one column at a time.</small><p role="status">Waiting to scan…</p><textarea aria-label="Page text" disabled></textarea>'
 $('pages').append(box)
 const [remove,edit,rotate,detail]=box.querySelectorAll('button'),view=box.querySelector('canvas'),hint=box.querySelector('small'),msg=box.querySelector('p'),field=box.querySelector('textarea')
 const img=new Image(),src=URL.createObjectURL(file)
-let turn=0,crop=[0,0,1,1],start,editing=false,version=0,last=''
+let attempt,turn=0,crop=[0,0,1,1],start,editing=false,version=0,last=''
 edit.disabled=rotate.disabled=detail.disabled=true;function preview(){
  const w=img.naturalWidth,h=img.naturalHeight,k=Math.min(1,900/Math.max(w,h))
  view.width=(turn%2?h:w)*k;view.height=(turn%2?w:h)*k
@@ -117,14 +154,15 @@ function point(e){const r=view.getBoundingClientRect();return [(e.clientX-r.left
 view.onpointerdown=e=>{if(!editing)return;view.setPointerCapture(e.pointerId);start=point(e)}
 view.onpointermove=e=>{if(!start)return;const [x,y]=point(e),[a,b]=start;crop=[Math.min(a,x),Math.min(b,y),Math.max(a,x),Math.max(b,y)];preview()}
 view.onpointerup=view.onpointercancel=()=>{start=null;if(crop[2]-crop[0]<.03||crop[3]-crop[1]<.03){crop=[0,0,1,1];preview()}}
-function toggle(v){editing=v;view.style.width=v?'100%':'82px';view.style.touchAction=v?'none':'auto';hint.hidden=!v;edit.textContent=v?'Scan selection':'Crop';detail.textContent=v?'Reset selection':'Detailed scan';rotate.disabled=v}
+function toggle(v){editing=v;view.style.width=v?'100%':'82px';view.style.touchAction=v?'none':'auto';hint.hidden=!v;edit.textContent=v?'Scan selection':'Crop';detail.textContent=v?'Reset selection':'Detailed local scan';rotate.disabled=v}
 function ok(){return field.value===last||confirm('Replace your edited text with a new scan?')}
 edit.onclick=()=>{if(!editing)toggle(true);else if(ok()){toggle(false);scan(true)}}
 view.onclick=()=>{if(!editing&&!edit.disabled)toggle(true)}
 rotate.onclick=()=>{if(ok()){turn=(turn+1)%4;crop=[0,0,1,1];preview();scan(false)}}
 detail.onclick=()=>{if(editing){crop=[0,0,1,1];preview()}else if(ok())scan(true)}
-remove.onclick=()=>{version++;box.remove();URL.revokeObjectURL(src)}
-function scan(fine){
+remove.onclick=()=>{attempt?.abort();version++;box.remove();URL.revokeObjectURL(src)}
+function scan(fine,account=null){
+ attempt?.abort()
  const mine=++version
  pending++;$('generate').disabled=true;field.disabled=true
  msg.textContent='Waiting to scan…'
@@ -135,6 +173,25 @@ function scan(fine){
  await img.decode();edit.disabled=detail.disabled=false;rotate.disabled=editing
  preview()
  msg.textContent='Preparing image…'
+ let source='Local scan'
+ if(account&&token===account&&navigator.onLine!==false){
+ attempt=new AbortController()
+ const timer=setTimeout(()=>attempt.abort(),35000)
+ const skip=document.createElement('button')
+ skip.className='link';skip.textContent='Switch to local scan';skip.onclick=()=>attempt.abort()
+ msg.after(skip);msg.textContent='Reading with Cloudflare Vision…'
+ try{
+ const image=photoForVision(img,turn,crop,fine)
+ const result=await apiCall('/scan','POST',{image},attempt.signal,account)
+ if(mine!==version||!box.isConnected)return
+ if(token!==account||typeof result.text!=='string'||result.text.trim().length<12)throw Error()
+ field.value=last=result.text.trim()
+ msg.textContent='Cloudflare Vision · Check for missed lines, names and numbers.'
+ return
+ }catch(e){source='Local fallback';if(mine!==version||!box.isConnected)return}
+ finally{clearTimeout(timer);skip.remove();attempt=null}
+ }
+
  if(!worker)worker=initOCR().catch(e=>{worker=null;throw e})
  const out=prepare(img,turn,crop,fine)
  const engine=await worker
@@ -145,10 +202,10 @@ function scan(fine){
  if(mine!==version)return
  const text=result.data.text.trim()
  if(text)field.value=last=text
- msg.textContent=!text?'No text found. Check orientation or use a sharper photo.':result.data.confidence<80?'Low confidence. Try cropping or a detailed scan.':'Check names and numbers before generating questions.'
+ msg.textContent=source+' · '+(!text?'No text found. Check orientation or use a sharper photo.':result.data.confidence<80?'Low confidence. Try cropping or a detailed scan.':'Check names and numbers before generating questions.')
  }).catch(e=>{if(mine===version)msg.textContent='Scan failed. Try a clearer JPG or paste the text.';console.error(e.message)}).finally(()=>{activeMsg=null;if(mine===version)field.disabled=false;$('generate').disabled=!!(--pending)})
 }
-scan(false)
+scan(false,account)
 }}
 
 
@@ -353,7 +410,7 @@ document.head.insertAdjacentHTML('beforeend','<style>dialog{color:inherit;border
 document.body.insertAdjacentHTML('beforeend','<dialog id="family"><div class="row between"><h2>My family</h2><button id="closeFamily">Done</button></div><small id="locationNote"></small><div id="auth"></div><div id="people"></div><section><strong>Add a learner</strong><form id="create"><input id="nickname" placeholder="Nickname" aria-label="Nickname" maxlength="32" required><input id="grade" placeholder="Class or grade" aria-label="Grade" maxlength="24" required><button class="primary">Add</button></form><small>Use nicknames only. Anyone with access to this browser can see local profiles.</small></section><p role="alert" class="error" id="problem"></p></dialog>')
 $('maker').querySelector('.grid').insertAdjacentHTML('beforebegin','<div class="row card" id="learner" hidden><label for="child">Learning as</label><select id="child"></select><input id="subject" aria-label="Subject" placeholder="Subject (optional)" maxlength="40"><label><input id="save" type="checkbox"> Save quiz & score</label><small id="saveNote" style="width:100%"></small></div>')
 $('ai').closest('.note').insertAdjacentHTML('beforebegin','<div id="remote" hidden class="note" style="white-space:normal"><label style="margin:0"><input type="checkbox" id="cloud"> Use Cloudflare AI</label><small>Only selected text excerpts are sent for generation. Remove personal details first.</small></div>')
-$('privacy').lastChild.textContent=' Photos stay on your device. Cloud features require opt-in.'
+$('privacy').lastChild.textContent=' Cloud scanning sends photos only with your approval.'
 function local(){
  token='';revision=0;active='';profiles=[]
  try{profiles=JSON.parse(localStorage.getItem(storageKey)||'[]')}catch{}
@@ -373,6 +430,7 @@ async function commit(next){
  }finally{saving=false}
 }
 function refresh(){
+ scannerLabel()
  $('remote').hidden=!token
  if(!token)$('cloud').checked=false
  $('learner').hidden=!profiles.length
@@ -398,7 +456,7 @@ function openFamily(){
  const a=$('auth');a.replaceChildren()
  if(token){
  a.append(button('Sign out',()=>{if(!saving){google.accounts.id.disableAutoSelect();local();openFamily()}}),button('Delete cloud data',async()=>{if(!saving&&confirm('Permanently delete all cloud profiles and quizzes?')){try{await apiCall('/family','DELETE');local();openFamily()}catch(e){$('problem').textContent=e.message}}}))
- }else if(config.client&&config.api){const info=document.createElement('small');info.textContent='Sign in to use Cloudflare AI and save a separate family across devices. Local profiles stay here.';a.append(button('Connect Google account',login),info)}
+ }else if(config.client&&config.api){const info=document.createElement('small');info.textContent='Sign in to scan photos with Cloudflare Vision, use Cloudflare AI and save a separate family across devices. Local profiles stay here.';a.append(button('Connect Google account',login),info)}
  else a.textContent='Cloud sync and AI are not connected yet.'
  const list=$('people');list.replaceChildren()
  for(const p of profiles){

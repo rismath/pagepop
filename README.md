@@ -4,6 +4,12 @@
 
 Use My family to create a learner nickname and grade. Select a learner, enter a subject and enable Save quiz & score before generating a quiz. My family shows subject averages, saved attempts and missed questions. Guest use needs no account.
 
+## Page scanning
+
+Sign in under My family and choose photos. Cloudflare Vision is the primary scanner for signed-in users. Approve each batch to send resized JPEGs to the authenticated Worker for transcription by Meta Llama 3.2 11B Vision. Check each page for private information first. PagePop never writes the images to D1. Review and correct the returned text before generating a quiz.
+
+Select Scan on this device only for private scans. Guest, offline and correction scans use local English Tesseract. A failed, timed-out or unreadable cloud scan falls back to Tesseract. Switching after upload cannot recall an image already sent. The scan route limits each account to six requests per minute per Cloudflare location. Scans and quizzes share the Workers AI quota. Separate deployments must accept the [model terms](https://developers.cloudflare.com/workers-ai/models/llama-3.2-11b-vision-instruct/) before using Vision.
+
 ## Data choices
 
 Local profiles are visible to anyone using the same browser profile and share the GitHub Pages origin. Use nicknames. Clearing site storage removes local history. The app keeps the latest 30 saved quizzes per learner, including questions, scores and source excerpts. Photos and free-text replies are excluded. Retrying a saved quiz is unsaved practice.
@@ -33,5 +39,6 @@ npx wrangler@4 deploy
 6. Confirm Google sign-in under My family, cloud profile isolation, saving, deletion and AI output using non-sensitive sample text. Verify a second browser sees saved cloud results. Review personal data handling and provider terms before opening sign-in to other families.
 
 The Worker uses Meta Llama 3.3 70B Instruct FP8 Fast through Cloudflare Workers AI. Browser AI uses Qwen 2.5 through WebLLM. Standard generation uses local rules. Review generated answers against the original text.
+
 
 
