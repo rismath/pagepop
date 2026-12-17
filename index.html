@@ -252,7 +252,7 @@ runner.postMessage({jobs,focus:$('focusQuiz').value})
 }catch{finish(true)}
 }
 
-const config={api:'',client:''}
+const config={api:'https://pagepop-family.pagepop-rismath.workers.dev',client:'392916537786-4f9q6g9uuor8ddkpnpgoma7o776cbobb.apps.googleusercontent.com'}
 const storageKey='pagepop.family.v1'
 let token='',revision=0,profiles=[],active='',attached='',topic='',saving=false
 const button=(label,action)=>{const b=document.createElement('button');b.textContent=label;b.onclick=action;return b}
@@ -308,7 +308,7 @@ function openFamily(){
  const a=$('auth');a.replaceChildren()
  if(token){
  a.append(button('Sign out',()=>{if(!saving){google.accounts.id.disableAutoSelect();local();openFamily()}}),button('Delete cloud data',async()=>{if(!saving&&confirm('Permanently delete all cloud profiles and quizzes?')){try{await apiCall('/family','DELETE');local();openFamily()}catch(e){$('problem').textContent=e.message}}}))
- }else if(config.client&&config.api)a.append(button('Connect Google account',login))
+ }else if(config.client&&config.api){const info=document.createElement('small');info.textContent='Sign in to use Cloudflare AI and save a separate family across devices. Local profiles stay here.';a.append(button('Connect Google account',login),info)}
  else a.textContent='Cloud sync and AI are not connected yet.'
  const list=$('people');list.replaceChildren()
  for(const p of profiles){
