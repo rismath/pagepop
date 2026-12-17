@@ -1,0 +1,5 @@
+CREATE TABLE IF NOT EXISTS families (
+  owner TEXT PRIMARY KEY,
+  revision INTEGER NOT NULL,
+  profiles TEXT NOT NULL
+);

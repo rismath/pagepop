@@ -109,7 +109,7 @@ return out
 }
 let questions,index,points,missed
 const quiz=$('quiz')
-function showQuiz(on){$('maker').hidden=on;$('sample').hidden=on;quiz.hidden=!on;window.scrollTo(0,0)}
+function showQuiz(on){familyButton.hidden=on;$('maker').hidden=on;$('sample').hidden=on;quiz.hidden=!on;window.scrollTo(0,0)}
 $('generate').onclick=()=>{
 let text=[$('typed').hidden?'':$('source').value,...Array.from(document.querySelectorAll('.page textarea'),e=>e.value)].join('\n')
 questions=build(text)
@@ -126,7 +126,7 @@ if(!q){
 element('h2',points+' out of '+questions.length+' correct')
 element('p',missed.length?'Read these lines together and try again.':'Great work! Can you teach someone what you learned?')
 missed.forEach(x=>element('div',x.s,'note'))
-element('button','Try quiz again','primary wide',restart);return}
+record();element('button','Try quiz again','primary wide',restart);return}
 element('p','Question '+(index+1)+' of '+questions.length+(questions.length<count?' · Add more text for a longer quiz':''))
 let bar=element('progress','');bar.max=questions.length;bar.value=index+1
 element('div',q.ai&&q.kind===1?'CHOOSE THE BEST ANSWER':['','CHOOSE THE MISSING WORD','FILL IN THE BLANK','EXPLAIN IN YOUR OWN WORDS'][q.kind],'tag')
@@ -250,6 +250,136 @@ if(q&&!questions.some(x=>x.ask===q.ask))questions[d.i]=q
 }
 runner.postMessage({jobs,focus:$('focusQuiz').value})
 }catch{finish(true)}
+}
+
+const config={api:'',client:''}
+const storageKey='pagepop.family.v1'
+let token='',revision=0,profiles=[],active='',attached='',topic='',saving=false
+const button=(label,action)=>{const b=document.createElement('button');b.textContent=label;b.onclick=action;return b}
+const familyButton=button('My family',openFamily)
+$('sample').before(familyButton)
+familyButton.style.marginLeft='auto'
+document.head.insertAdjacentHTML('beforeend','<style>dialog{color:inherit;border:0;border-radius:22px;width:min(94%,620px);padding:24px;max-height:88vh}dialog::backdrop{background:#241b4580}dialog form{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}dialog input, #subject{padding:11px;border:1px solid #dedce7;border-radius:10px;font:inherit;min-width:0;width:100%}dialog form input{flex:1 1 140px}dialog button{font-size:14px;padding:8px 12px}dialog section{border-top:1px solid #e7e4ec;margin-top:18px;padding-top:16px}dialog .row{flex-wrap:wrap}dialog small{display:block;margin:6px 0}#learner{margin-bottom:20px;flex-wrap:wrap}#learner select,#subject{flex:1 1 155px}#learner label{margin:0}#learner input[type=checkbox]{accent-color:#6943d8}@media(max-width:580px){header{gap:4px}header button{font-size:12px;padding:8px}header .logo{font-size:18px;gap:3px}header svg:not(.i){width:30px}header button svg.i{display:none}}</style>')
+document.body.insertAdjacentHTML('beforeend','<dialog id="family"><div class="row between"><h2>My family</h2><button id="closeFamily">Done</button></div><small id="locationNote"></small><div id="auth"></div><div id="people"></div><section><strong>Add a learner</strong><form id="create"><input id="nickname" placeholder="Nickname" aria-label="Nickname" maxlength="32" required><input id="grade" placeholder="Class or grade" aria-label="Grade" maxlength="24" required><button class="primary">Add</button></form><small>Use nicknames only. Anyone with access to this browser can see local profiles.</small></section><p role="alert" class="error" id="problem"></p></dialog>')
+$('maker').querySelector('.grid').insertAdjacentHTML('beforebegin','<div class="row card" id="learner" hidden><label for="child">Learning as</label><select id="child"></select><input id="subject" aria-label="Subject" placeholder="Subject (optional)" maxlength="40"><label><input id="save" type="checkbox"> Save quiz & score</label><small id="saveNote" style="width:100%"></small></div>')
+$('ai').closest('.note').insertAdjacentHTML('beforebegin','<div id="remote" hidden class="note" style="white-space:normal"><label style="margin:0"><input type="checkbox" id="cloud"> Use Cloudflare AI</label><small>Only selected text excerpts are sent for generation. Remove personal details first.</small></div>')
+$('privacy').lastChild.textContent=' Photos stay on your device. Cloud features require opt-in.'
+function local(){
+ token='';revision=0;active='';profiles=[]
+ try{profiles=JSON.parse(localStorage.getItem(storageKey)||'[]')}catch{}
+}
+async function apiCall(path,method='GET',body,signal,credential=token){
+ const r=await fetch(config.api+path,{method,signal,headers:{Authorization:'Bearer '+credential,'Content-Type':'application/json'},body:JSON.stringify(body),redirect:'error',cache:'no-store'})
+ if(!r.ok)throw Error(({401:'Sign in again to continue.',409:'This family changed elsewhere. Sign out and back in to refresh.',413:'Storage full. Delete some saved quizzes first.'})[r.status]||'Cloud unavailable. Please try again.')
+ return r.json()
+}
+async function commit(next){
+ if(saving)throw Error('Please wait for the current save.')
+ saving=true
+ try{
+ if(token)revision=(await apiCall('/family','PUT',{profiles:next,revision})).revision
+ else localStorage.setItem(storageKey,JSON.stringify(next))
+ profiles=next
+ }finally{saving=false}
+}
+function refresh(){
+ $('remote').hidden=!token
+ if(!token)$('cloud').checked=false
+ $('learner').hidden=!profiles.length
+ $('child').replaceChildren(new Option('Guest',''),...profiles.map(p=>new Option(p.name+' · '+p.grade,p.id)))
+ $('child').value=active
+ $('save').disabled=!active
+ if(!active)$('save').checked=false
+ $('saveNote').textContent='When enabled, scores, questions and book excerpts are saved '+(token?'to your cloud family account.':'in this browser.')+' The latest 30 quizzes per learner are kept.'
+}
+$('child').onchange=()=>{active=$('child').value;$('save').checked=false;refresh()}
+$('closeFamily').onclick=()=>$('family').close()
+$('create').onsubmit=async e=>{
+ e.preventDefault()
+ let p={id:crypto.randomUUID(),name:$('nickname').value.trim(),grade:$('grade').value.trim(),history:[]}
+ if(!p.name||!p.grade||profiles.length>=10){$('problem').textContent='Provide a nickname and grade. Up to 10 profiles are supported.';return}
+ try{await commit([...profiles,p]);active=p.id;$('save').checked=false;$('create').reset();openFamily()}catch(e){$('problem').textContent=e.message}
+}
+function openFamily(){
+ if(!$('quiz').hidden||saving||!$('progressAI').hidden)return
+ refresh()
+ $('problem').textContent=''
+ $('locationNote').textContent=token?'Google account · Cloud profiles are separate from local profiles.':'On this device · Clearing site data removes local history.'
+ const a=$('auth');a.replaceChildren()
+ if(token){
+ a.append(button('Sign out',()=>{if(!saving){google.accounts.id.disableAutoSelect();local();openFamily()}}),button('Delete cloud data',async()=>{if(!saving&&confirm('Permanently delete all cloud profiles and quizzes?')){try{await apiCall('/family','DELETE');local();openFamily()}catch(e){$('problem').textContent=e.message}}}))
+ }else if(config.client&&config.api)a.append(button('Connect Google account',login))
+ else a.textContent='Cloud sync and AI are not connected yet.'
+ const list=$('people');list.replaceChildren()
+ for(const p of profiles){
+ const section=document.createElement('section');list.append(section)
+ function line(tag,t){const el=document.createElement(tag);el.textContent=t;section.append(el);return el}
+ line('h3',p.name+' · '+p.grade)
+ let controls=line('div','');controls.className='row'
+ controls.append(button('Select learner',()=>{active=p.id;$('save').checked=false;refresh();$('family').close()}),button('Delete profile',async()=>{if(confirm('Delete this learner and all their saved quizzes?'))try{await commit(profiles.filter(x=>x.id!==p.id));if(active===p.id)active='';openFamily()}catch(e){$('problem').textContent=e.message}}))
+ if(!p.history.length)line('small','Select this learner and enable Save quiz & score to start tracking progress.')
+ for(const subject of new Set(p.history.map(h=>h.subject))){
+ const rows=p.history.filter(h=>h.subject===subject),total=rows.reduce((n,h)=>n+h.q.length,0),lost=rows.reduce((n,h)=>n+h.missed.length,0)
+ line('small',subject+' · '+Math.round(100*(total-lost)/total)+'% correct across '+rows.length+' quizzes')
+ }
+ p.history.forEach((h,i)=>{
+ const d=line('details',''),s=document.createElement('summary');s.style.cursor='pointer';s.textContent=new Date(h.date).toLocaleDateString()+' · '+h.subject+' · '+(h.q.length-h.missed.length)+'/'+h.q.length;d.append(s)
+ function play(items){active=p.id;$('subject').value=h.subject;$('save').checked=false;refresh();$('family').close();questions=items;notice='Saved practice · '+h.subject;attached='';showQuiz(true);restart()}
+ d.append(button('Retry',()=>play(h.q)))
+ if(h.missed.length)d.append(button('Review missed',()=>play(h.missed.map(j=>h.q[j]))))
+ d.append(button('Delete quiz',async()=>{if(confirm('Delete this saved quiz?'))try{await commit(profiles.map(x=>x===p?{...p,history:p.history.filter((_,j)=>j!==i)}:x));openFamily()}catch(e){$('problem').textContent=e.message}}))
+ for(const j of h.missed){const para=document.createElement('p');para.textContent=h.q[j].s;d.append(para)}
+ })
+ }
+ $('family').showModal()
+}
+async function login(){
+ try{
+ if(!window.google?.accounts)await new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://accounts.google.com/gsi/client';s.onload=ok;s.onerror=no;document.head.append(s)})
+ google.accounts.id.initialize({client_id:config.client,auto_select:false,callback:async r=>{
+ try{const data=await apiCall('/family','GET',undefined,undefined,r.credential)
+ if(!$('family').open||saving)return
+ token=r.credential;profiles=data.profiles;revision=data.revision;active='';openFamily()
+ }catch(e){$('problem').textContent=e.message}
+ }})
+ $('auth').replaceChildren();google.accounts.id.renderButton($('auth'),{theme:'outline',size:'large'})
+ }catch{$('problem').textContent='Could not load Google sign-in.'}
+}
+async function record(){
+ if(!attached)return
+ const status=element('small','Saving…')
+ const h={date:Date.now(),subject:topic,q:questions,missed:questions.flatMap((q,i)=>missed.includes(q)?[i]:[])}
+ const id=attached;attached=''
+ try{await commit(profiles.map(p=>p.id===id?{...p,history:[h,...p.history].slice(0,30)}:p));status.textContent='Saved to My family.'}
+ catch(e){status.textContent='Not saved. '+e.message}
+}
+local();refresh()
+$('cloud').onchange=()=>{if($('cloud').checked)$('ai').checked=false;$('generate').textContent=$('cloud').checked?'Generate with Cloudflare':'Generate quiz'}
+$('ai').addEventListener('change',()=>{$('cloud').checked=false})
+const offline=$('generate').onclick
+$('generate').onclick=async()=>{
+ attached=$('save').checked?active:'';topic=$('subject').value.trim()||'General'
+ if(!$('cloud').checked||!token)return offline()
+ const text=[$('typed').hidden?'':$('source').value,...Array.from(document.querySelectorAll('.page textarea'),e=>e.value)].join('\n')
+ const jobs=build(text)
+ if(!jobs.length)return standard()
+ if(!confirm('Parent approval required. Send selected book excerpts to Cloudflare Workers AI? Photos, learner profiles and typed answers are excluded.'))return
+ const c=new AbortController(),disabled=$('ai').disabled
+ const timer=setTimeout(()=>c.abort(),90000)
+ $('cancelAI').onclick=()=>c.abort()
+ busy(true);questions=jobs.slice()
+ try{
+ for(let i=0;i<jobs.length;i+=5){
+ $('phase').textContent='Cloudflare is preparing questions '+(i+1)+'–'+Math.min(jobs.length,i+5)+'…'
+ const batch=jobs.slice(i,i+5).map(({s,kind})=>({s,kind}))
+ const res=await apiCall('/quiz','POST',{jobs:batch,focus:$('focusQuiz').selectedIndex},c.signal)
+ res.slice(0,batch.length).forEach((v,k)=>{let q=improve(jobs[i+k],v);if(q&&!questions.some(x=>x.ask===q.ask))questions[i+k]=q})
+ }
+ }catch{questions=jobs.slice()}
+ finally{clearTimeout(timer);busy(false);$('ai').disabled=disabled;refresh()}
+ const n=questions.filter(q=>q.ai).length
+ notice=n?n+' of '+questions.length+' questions by Cloudflare AI. Check against the passage.':'Using standard questions. Cloud AI stopped, reached a limit or returned no usable questions.'
+ showQuiz(true);restart()
 }
 
 function url(data){return URL.createObjectURL(new Blob([atob(data)],{type:'application/javascript'}))}

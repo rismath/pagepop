@@ -1,0 +1,10 @@
+{
+  "name":"pagepop-family",
+  "main":"worker.mjs",
+  "compatibility_date":"2026-01-01",
+  "workers_dev":true,
+  "ai":{"binding":"AI"},
+  "vars":{"GOOGLE_CLIENT_ID":"SET_GOOGLE_CLIENT_ID"},
+  "d1_databases":[{"binding":"DB","database_name":"pagepop-family","database_id":"SET_DATABASE_ID"}],
+  "ratelimits":[{"name":"LIMIT","namespace_id":"12771","simple":{"limit":6,"period":60}}]
+}
