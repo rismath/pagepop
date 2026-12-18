@@ -42,3 +42,9 @@ The Worker uses Meta Llama 3.3 70B Instruct FP8 Fast through Cloudflare Workers 
 
 
 
+
+## Workbook Mode
+
+Enable before selecting photos. Signed-in parents can approve Cloudflare Vision (Gemma 4) to transcribe printed exercises and replace handwriting with blanks. Review the editable text, especially tables, cropped lines, extra blanks and retained answers. Local Tesseract may include handwriting.
+
+Use ___ for missing words and put numbered choices on separate lines. Keep "Word bank:" at the end of its page. PagePop selects exercises across pages on device. A parent checks each response against the workbook and marks it correct or needing practice. The selected count is a maximum.
